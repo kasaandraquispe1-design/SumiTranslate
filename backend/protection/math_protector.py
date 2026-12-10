@@ -39,7 +39,8 @@ def _patterns() -> list[tuple[str, re.Pattern[str]]]:
     return [
         ("math", re.compile(r"\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]")),
         ("math", re.compile(r"\\\([\s\S]+?\\\)|\$[^$\n]+?\$")),
-        ("math", re.compile(r"\\[a-zA-Z]+\*?(?:\{[^{}]*\}){0,3}")),
+        ("math", re.compile(r"\\text(?=\{)")),
+        ("math", re.compile(r"\\(?!text\b)[a-zA-Z]+\*?(?:\{[^{}]*\}){0,3}")),
         ("url", re.compile(r"https?://[^\s)\]}>]+")),
         ("url", re.compile(r"(?:ftp://|www\.)[^\s)\]}>]+", re.I)),
         ("url", re.compile(r"(?:doi:)?10\.\d{4,9}/[-._;()/:A-Z0-9]+", re.I)),
@@ -108,7 +109,14 @@ def protect_text(text: str) -> tuple[str, dict[str, ProtectedElement], int]:
             start, end = match.span()
             if start == end or _overlaps(used, start, end):
                 continue
-            matches.append((start, end, match.group(0), kind))
+            token = match.group(0)
+            # Normally protect a complete math environment. If it contains
+            # \text{...}, leave the prose visible for translation; the more
+            # specific rules still protect LaTeX commands, numbers and symbols.
+            is_math_wrapper = token.startswith(("$", r"\[", r"\(", "$"))
+            if kind == "math" and is_math_wrapper and r"\text{" in token:
+                continue
+            matches.append((start, end, token, kind))
             used[start:end] = b"\x01" * (end - start)
 
     for start, end, original, kind in _table_matches(text):

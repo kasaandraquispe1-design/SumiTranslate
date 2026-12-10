@@ -7,6 +7,7 @@ The LLM never receives original protected content.
 from __future__ import annotations
 
 from collections.abc import Callable
+import re
 
 from backend.core.languages import language_name
 from backend.protection.math_protector import list_markers, protect_text, restore_markers
@@ -14,6 +15,47 @@ from backend.processing.word_counter import count_words
 from backend.validation.validator import validate, validate_markers
 
 TranslateFn = Callable[[str], str]
+
+
+def _translation_segments(text: str, max_chars: int = 3500) -> list[str]:
+    """Split text at sentence boundaries so long requests cannot skip passages.
+
+    Whitespace after sentence punctuation stays with the preceding segment.
+    Protected markers are indivisible tokens, so splitting cannot cut a marker.
+    """
+    if not text:
+        return []
+
+    parts = re.split(r"(?<=[.!?])(\s+)", text)
+    units: list[str] = []
+    for index in range(0, len(parts), 2):
+        unit = parts[index]
+        if index + 1 < len(parts):
+            unit += parts[index + 1]
+        if unit:
+            units.append(unit)
+
+    segments: list[str] = []
+    current = ""
+    for unit in units:
+        if current and len(current) + len(unit) > max_chars:
+            segments.append(current)
+            current = ""
+        if len(unit) <= max_chars:
+            current += unit
+            continue
+
+        # Very long sentence: split only at whitespace, never inside a marker.
+        words = re.split(r"(\s+)", unit)
+        for word in words:
+            if current and len(current) + len(word) > max_chars:
+                segments.append(current)
+                current = ""
+            current += word
+
+    if current:
+        segments.append(current)
+    return segments
 
 
 def build_translator_prompt(
@@ -37,6 +79,8 @@ STRICT RULES:
 5. Do NOT add notes, explanations, prefaces, or commentary. Output ONLY the translated text.
 6. Preserve line breaks and paragraph boundaries whenever possible.
 7. Translate the natural-language text between markers, but never translate marker text itself.
+8. Translate EVERY natural-language sentence and clause. Never leave source-language prose untranslated, including headings, introductory phrases, parenthetical text, or prose inside LaTeX \text{...} commands.
+9. Preserve LaTeX commands and mathematical notation, but translate ordinary words inside \text{...}.
 
 Protected markers present in the text:
 {marker_doc}
@@ -60,8 +104,28 @@ def run_pipeline(
     protected_text, store, protected_count = protect_text(text)
     counts = count_words(text)
     marker_list = list_markers(store)
-    prompt = build_translator_prompt(source_lang, target_lang, protected_text, marker_list)
-    llm_result = translate_fn(prompt)
+
+    # Translate sentence-sized segments independently. This reduces the risk
+    # that a model silently skips a paragraph in a long mixed-format request.
+    marker_by_token = {item["marker"]: item for item in marker_list}
+    translated_segments: list[str] = []
+    for segment in _translation_segments(protected_text):
+        segment_markers = [
+            marker_by_token[token]
+            for token in re.findall(r"\[\[[A-Z]+_[0-9]+\]\]", segment)
+            if token in marker_by_token
+        ]
+        prompt = build_translator_prompt(
+            source_lang, target_lang, segment, segment_markers
+        )
+        translated_segment = translate_fn(prompt)
+        if not translated_segment or not translated_segment.strip():
+            raise RuntimeError(
+                "Gemini devolvió un segmento vacío. Sumire detuvo la traducción "
+                "para no entregar un documento incompleto."
+            )
+        translated_segments.append(translated_segment)
+    llm_result = "".join(translated_segments)
 
     # Fail closed before restoration. If the model changed marker structure,
     # restoring could silently produce an incomplete or duplicated document.
