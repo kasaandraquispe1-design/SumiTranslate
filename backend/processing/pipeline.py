@@ -79,6 +79,8 @@ STRICT RULES:
 5. Do NOT add notes, explanations, prefaces, or commentary. Output ONLY the translated text.
 6. Preserve line breaks and paragraph boundaries whenever possible.
 7. Translate the natural-language text between markers, but never translate marker text itself.
+8. Translate EVERY natural-language sentence and clause. Never leave source-language prose untranslated, including headings, introductory phrases, parenthetical text, or prose inside LaTeX \text{...} commands.
+9. Preserve LaTeX commands and mathematical notation, but translate ordinary words inside \text{...}.
 
 Protected markers present in the text:
 {marker_doc}
@@ -116,7 +118,13 @@ def run_pipeline(
         prompt = build_translator_prompt(
             source_lang, target_lang, segment, segment_markers
         )
-        translated_segments.append(translate_fn(prompt))
+        translated_segment = translate_fn(prompt)
+        if not translated_segment or not translated_segment.strip():
+            raise RuntimeError(
+                "Gemini devolvió un segmento vacío. Sumire detuvo la traducción "
+                "para no entregar un documento incompleto."
+            )
+        translated_segments.append(translated_segment)
     llm_result = "".join(translated_segments)
 
     # Fail closed before restoration. If the model changed marker structure,
