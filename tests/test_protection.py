@@ -16,6 +16,13 @@ class ProtectionTests(unittest.TestCase):
         self.assertEqual(restore_markers(protected, store), source)
         self.assertGreaterEqual(sum(x.type == "number" for x in store.values()), 3)
 
+    def test_latex_text_prose_remains_translatable(self):
+        source = r"\[\varphi_n(x) = \sup \{ \text{for } 0 \leqslant n \}\]"
+        protected, store, _ = protect_text(source)
+        self.assertIn("for", protected)
+        self.assertNotIn(r"\text", protected)
+        self.assertEqual(restore_markers(protected, store), source)
+
     def test_markdown_table_structure_is_protected_but_cell_text_is_not(self):
         source = "| Name | Value |\n| --- | ---: |\n| Length | 12 cm |"
         protected, store, _ = protect_text(source)
