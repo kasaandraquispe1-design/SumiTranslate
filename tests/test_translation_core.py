@@ -269,17 +269,19 @@ son también funciones simples en $M(X, \mathbf{X}).
             replacements = [
                 ("EXERCISES", "EJERCICIOS"),
                 ("If", "Si"),
-                ("the simple function", "la función simple"),
+                ("the simple ", "la " ),
+                ("function", "función"),
                 ("has the", "tiene la"),
                 ("not necessarily standard", "no necesariamente estándar"),
                 ("representation", "representación"),
                 ("Let f, g", "Sean f, g"),
-                ("let ", "sea "),
-                ("be a simple function such that", "una función simple tal que"),
-                ("and let ", "y sea "),
                 ("Also let", "Asimismo, sea"),
+                ("and let ", "y sea "),
+                ("let ", "sea "),
+                ("be a simple ", "sea una función simple "),
+                ("such that", "tal que"),
                 ("Show that", "Demuestre que"),
-                ("and \\varphi_n", "y que \\varphi_n"),
+                ("and ", "y "),
             ]
             for before, after in replacements:
                 translated = translated.replace(before, after)
