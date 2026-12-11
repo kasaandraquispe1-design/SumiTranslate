@@ -36,6 +36,67 @@ class TranslationCoreTests(unittest.TestCase):
         self.assertIn("$x^2$", result["translated"])
         self.assertTrue(result["validation"]["passed"])
 
+    def test_pipeline_uses_review_pass_to_repair_incomplete_text(self):
+        source = "Let f be continuous. Then f is bounded."
+        calls = []
+
+        def fake_translate(prompt):
+            calls.append(prompt)
+            if len(calls) == 1:
+                return "Sea f continua."
+            self.assertIn("Let f be continuous. Then f is bounded.", prompt)
+            self.assertIn("Sea f continua.", prompt)
+            return "Sea f continua. Entonces f es acotada."
+
+        result = run_pipeline(
+            text=source,
+            source_lang="en",
+            target_lang="es",
+            translate_fn=fake_translate,
+        )
+
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["translated"], "Sea f continua. Entonces f es acotada.")
+        self.assertTrue(result["validation"]["passed"])
+
+    def test_latex_formatting_command_is_preserved_but_inner_text_translated(self):
+        source = r"\\textbf{EXERCISES}"
+        calls = []
+
+        def fake_translate(prompt):
+            calls.append(prompt)
+            self.assertIn("[[LATEXCMD_001]]{EXERCISES}", prompt)
+            return "[[LATEXCMD_001]]{EJERCICIOS}"
+
+        result = run_pipeline(
+            text=source,
+            source_lang="en",
+            target_lang="es",
+            translate_fn=fake_translate,
+        )
+
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["translated"], r"\\textbf{EJERCICIOS}")
+        self.assertTrue(result["validation"]["passed"])
+
+    def test_review_failure_falls_back_without_blocking_translation(self):
+        source = "Let f be continuous."
+
+        def fake_translate(prompt):
+            if "PREVIOUS TRANSLATION TO REVIEW" in prompt:
+                raise RuntimeError("review unavailable")
+            return "Sea f continua."
+
+        result = run_pipeline(
+            text=source,
+            source_lang="en",
+            target_lang="es",
+            translate_fn=fake_translate,
+        )
+
+        self.assertEqual(result["translated"], "Sea f continua.")
+        self.assertTrue(result["validation"]["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()
