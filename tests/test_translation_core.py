@@ -65,8 +65,8 @@ class TranslationCoreTests(unittest.TestCase):
 
         def fake_translate(prompt):
             calls.append(prompt)
-            self.assertIn("[[LATEXCMD_001]]{EXERCISES}", prompt)
-            return "[[LATEXCMD_001]]{EJERCICIOS}"
+            self.assertIn("[[LATEXCOMMANDA]]{EXERCISES}", prompt)
+            return "[[LATEXCOMMANDA]]{EJERCICIOS}"
 
         result = run_pipeline(
             text=source,
@@ -81,13 +81,11 @@ class TranslationCoreTests(unittest.TestCase):
 
 
     def test_pipeline_translates_each_exercise_block_including_heading_and_last_exercise(self):
-        source = (
-            r"\textbf{EXERCISES}"
-            "\n\n"
-            "4.A. If the simple function is measurable, prove the stated identity."
-            "\n\n"
-            "4.E. Let f and g be nonnegative measurable functions. Show the inequality."
-        )
+        source = "\\n\\n".join([
+            r"\\textbf{EXERCISES}",
+            "4.A. If the simple function is measurable, prove the stated identity.",
+            "4.E. Let f and g be nonnegative measurable functions. Show the inequality.",
+        ])
         calls = []
 
         def translated_block(source_block):
