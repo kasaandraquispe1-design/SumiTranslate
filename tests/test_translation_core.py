@@ -79,6 +79,52 @@ class TranslationCoreTests(unittest.TestCase):
         self.assertEqual(result["translated"], r"\textbf{EJERCICIOS}")
         self.assertTrue(result["validation"]["passed"])
 
+
+    def test_pipeline_translates_each_exercise_block_including_heading_and_last_exercise(self):
+        source = (
+            r"\textbf{EXERCISES}"
+            "\n\n"
+            "4.A. If the simple function is measurable, prove the stated identity."
+            "\n\n"
+            "4.E. Let f and g be nonnegative measurable functions. Show the inequality."
+        )
+        calls = []
+
+        def translated_block(source_block):
+            if "EXERCISES" in source_block:
+                return source_block.replace("EXERCISES", "EJERCICIOS")
+            if "4.A. If the simple function" in source_block:
+                return "4.A. Si la función simple es medible, demuestre la identidad indicada."
+            if "4.E. Let f and g" in source_block:
+                return "4.E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad."
+            return source_block
+
+        def fake_translate(prompt):
+            calls.append(prompt)
+            if "PREVIOUS TRANSLATION TO REVIEW" in prompt:
+                source_block = prompt.split("<<<SUMIRE_SOURCE>>>", 1)[1].split("<<<END_SUMIRE_SOURCE>>>", 1)[0]
+            else:
+                source_block = prompt.split("<<<SUMIRE_TEXT>>>", 1)[1].split("<<<END_SUMIRE_TEXT>>>", 1)[0]
+            return translated_block(source_block)
+
+        result = run_pipeline(
+            text=source,
+            source_lang="en",
+            target_lang="es",
+            translate_fn=fake_translate,
+        )
+
+        self.assertEqual(len(calls), 6)  # translate + review for each of 3 blocks
+        self.assertEqual(
+            result["translated"],
+            r"\textbf{EJERCICIOS}"
+            + "\n\n"
+            + "4.A. Si la función simple es medible, demuestre la identidad indicada."
+            + "\n\n"
+            + "4.E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad.",
+        )
+        self.assertTrue(result["validation"]["passed"])
+
     def test_review_failure_falls_back_without_blocking_translation(self):
         source = "Let f be continuous."
 
