@@ -25,6 +25,29 @@ _SENTINEL_OPEN = "\ue000"
 _SENTINEL_CLOSE = "\ue001"
 
 
+def _alpha_index(value: int) -> str:
+    """Return a letters-only marker suffix (A..Z, AA..) that cannot be parsed as math."""
+    result = ""
+    while value:
+        value, remainder = divmod(value - 1, 26)
+        result = chr(65 + remainder) + result
+    return result
+
+
+def _latex_marker_sequence(text: str) -> list[str]:
+    return re.findall(r"\\[\\[LATEXCOMMAND[A-Z]+\\]\\]", text)
+
+
+def _is_usable_review(source: str, reviewed: object) -> bool:
+    """Accept a review only when all structural and LaTeX markers survive."""
+    if not isinstance(reviewed, str) or not reviewed.strip():
+        return False
+    return (
+        validate_markers(source, reviewed)["passed"]
+        and _latex_marker_sequence(source) == _latex_marker_sequence(reviewed)
+    )
+
+
 def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
     """Expose text inside selected LaTeX formatting commands for translation.
 
@@ -37,7 +60,7 @@ def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
     validation_text = text
 
     def replace_command(match: re.Match[str]) -> str:
-        marker = f"[[LATEXCMD_{len(commands) + 1:03d}]]"
+        marker = f"[[LATEXCOMMAND{_alpha_index(len(commands) + 1)}]]"
         commands[marker] = match.group(0)
         return marker
 
@@ -290,7 +313,9 @@ def run_pipeline(
                 "passed": False,
                 "checked": protected_count + len(latex_commands),
                 "markerValidation": marker_validation,
-                "issues": marker_validation["issues"],
+                "issues": marker_validation["issues"] + (
+                    [] if latex_markers_valid else [{"type": "latex_marker_sequence_changed"}]
+                ),
             },
             "error": "Translation blocked: protected markers were modified.",
         }
