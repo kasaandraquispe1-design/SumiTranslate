@@ -83,7 +83,7 @@ class TranslationCoreTests(unittest.TestCase):
     def test_pipeline_translates_each_exercise_block_including_heading_and_last_exercise(self):
         source = "\n\n".join([
             r"\textbf{EXERCISES}",
-            "4.A. If the simple function is measurable, prove the stated identity.",
+            r"4.A. If the simple function is measurable on M^+(X, \\mathbf{X}), prove the stated identity.",
             "4.E. Let f and g be nonnegative measurable functions. Show the inequality.",
         ])
         calls = []
