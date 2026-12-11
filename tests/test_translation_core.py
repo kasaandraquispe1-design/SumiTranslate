@@ -235,5 +235,78 @@ class TranslationCoreTests(unittest.TestCase):
         self.assertTrue(result["validation"]["passed"])
 
 
+    def test_full_mixed_language_exercise_sample_translates_all_prose(self):
+        source = r"""\textbf{EXERCISES}
+\vspace{1em}
+
+4.A. If the simple function $\varphi$ in $M^+(X, \mathbf{X})$ has the (not necessarily standard) representation
+\[
+\varphi = \sum_{k=1}^m b_k \chi_{F_k},
+\]
+donde $b_k \in \mathbf{R}$ y $F_k \in \mathbf{X}$, demuestre que
+\[
+\int \varphi \, d\mu = \sum_{k=1}^m b_k \mu(F_k).
+\]
+
+4.B. La suma, el múltiplo escalar y el producto de funciones simples son funciones simples. [En otras palabras, las funciones simples en $M(X, \mathbf{X})$ forman un subespacio vectorial de $M(X, \mathbf{X})$, cerrado bajo productos.]
+
+4.C. Si $\varphi_1$ y $\varphi_2$ son funciones simples en $M(X, \mathbf{X})$, entonces
+\[
+\psi = \sup \{\varphi_1, \varphi_2\}, \qquad \omega = \inf \{\varphi_1, \varphi_2\}
+\]
+son también funciones simples en $M(X, \mathbf{X}).
+
+4.D. Si $f \in M^+$ y $c > 0$, entonces la aplicación $\varphi \to \psi = c\varphi$ es una aplicación biunívoca entre funciones simples $\varphi \in M^+$ con $\varphi \leqslant f$ y funciones simples $\psi$ en $M^+$ con $\psi \leqslant cf$. Use esta observación para dar una demostración diferente del Corolario 4.7(a).
+
+4.E. Let $f, g \in M^+$, let $\omega \in M^+$ be a simple function such that $\omega \leqslant f + g$ and let $\varphi_n(x) = \sup \{ (m/n)\omega(x) : \text{for } 0 \leqslant m \leqslant n \text{ with } (m/n)\omega(x) \leqslant f(x) \}$. Also let $\psi_n(x) = \sup \{ (1 - 1/n)\omega(x) - \varphi_n(x), 0 \}$. Show that $(1 - 1/n)\omega \leqslant \varphi_n + \psi_n$ and $\varphi_n \leqslant f$, $\psi_n \leqslant g$."""
+
+        def fake_translate(prompt):
+            if "PREVIOUS TRANSLATION TO REVIEW" in prompt:
+                block = prompt.split("<<<SUMIRE_SOURCE>>>", 1)[1].split("<<<END_SUMIRE_SOURCE>>>", 1)[0]
+            else:
+                block = prompt.split("<<<SUMIRE_TEXT>>>", 1)[1].split("<<<END_SUMIRE_TEXT>>>", 1)[0]
+            translated = block.strip("\\n")
+            replacements = [
+                ("EXERCISES", "EJERCICIOS"),
+                ("If", "Si"),
+                ("the simple function", "la función simple"),
+                ("has the", "tiene la"),
+                ("not necessarily standard", "no necesariamente estándar"),
+                ("representation", "representación"),
+                ("Let f, g", "Sean f, g"),
+                ("let \\\\omega", "sea \\\\omega"),
+                ("be a simple function such that", "una función simple tal que"),
+                ("and let \\\\varphi_n", "y sea \\\\varphi_n"),
+                ("Also let", "Asimismo, sea"),
+                ("Show that", "Demuestre que"),
+                ("and \\\\varphi_n", "y que \\\\varphi_n"),
+            ]
+            for before, after in replacements:
+                translated = translated.replace(before, after)
+            return translated
+
+        result = run_pipeline(
+            text=source,
+            source_lang="en",
+            target_lang="es",
+            translate_fn=fake_translate,
+        )
+
+        self.assertIsNotNone(result["translated"], msg=repr(result))
+        translated = result["translated"]
+        self.assertIn(r"\\textbf{EJERCICIOS}", translated)
+        self.assertIn(r"\\vspace{1em}", translated)
+        self.assertIn("4.A. Si la función simple", translated)
+        self.assertIn("no necesariamente estándar", translated)
+        self.assertIn("4.E. Sean f, g", translated)
+        self.assertIn("Asimismo, sea", translated)
+        self.assertIn("Demuestre que", translated)
+        self.assertIn(r"\\varphi = \\sum_{k=1}^m b_k \\chi_{F_k}", translated)
+        self.assertIn(r"\\psi_n(x) = \\sup", translated)
+        self.assertNotIn("EXERCISES", translated)
+        self.assertNotIn("Show that", translated)
+        self.assertTrue(result["validation"]["passed"], msg=repr(result))
+
+
 if __name__ == "__main__":
     unittest.main()
