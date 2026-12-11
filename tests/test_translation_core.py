@@ -103,7 +103,7 @@ class TranslationCoreTests(unittest.TestCase):
                 source_block = prompt.split("<<<SUMIRE_SOURCE>>>", 1)[1].split("<<<END_SUMIRE_SOURCE>>>", 1)[0]
             else:
                 source_block = prompt.split("<<<SUMIRE_TEXT>>>", 1)[1].split("<<<END_SUMIRE_TEXT>>>", 1)[0]
-            return translated_block(source_block)
+            return translated_block(source_block.strip("\n"))
 
         result = run_pipeline(
             text=source,
@@ -138,6 +138,7 @@ class TranslationCoreTests(unittest.TestCase):
                 block = prompt.split("<<<SUMIRE_SOURCE>>>", 1)[1].split("<<<END_SUMIRE_SOURCE>>>", 1)[0]
             else:
                 block = prompt.split("<<<SUMIRE_TEXT>>>", 1)[1].split("<<<END_SUMIRE_TEXT>>>", 1)[0]
+            block = block.strip("\n")
             return (
                 block.replace("EXERCISES", "EJERCICIOS")
                 .replace(
@@ -169,7 +170,7 @@ class TranslationCoreTests(unittest.TestCase):
                 block = prompt.split("<<<SUMIRE_SOURCE>>>", 1)[1].split("<<<END_SUMIRE_SOURCE>>>", 1)[0]
             else:
                 block = prompt.split("<<<SUMIRE_TEXT>>>", 1)[1].split("<<<END_SUMIRE_TEXT>>>", 1)[0]
-            return block.replace("for ", "para ")
+            return block.strip("\n").replace("for ", "para ")
 
         result = run_pipeline(
             text=source,
