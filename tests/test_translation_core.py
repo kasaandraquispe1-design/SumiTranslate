@@ -278,7 +278,7 @@ son también funciones simples en $M(X, \mathbf{X}).
                 ("Also let", "Asimismo, sea"),
                 ("and let ", "y sea "),
                 ("let ", "sea "),
-                ("be a simple ", "sea una función simple "),
+                ("be a simple ", "sea una "),
                 ("such that", "tal que"),
                 ("Show that", "Demuestre que"),
                 ("and ", "y "),
