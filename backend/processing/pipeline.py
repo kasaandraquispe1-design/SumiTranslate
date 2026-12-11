@@ -156,7 +156,7 @@ def _translation_segments(text: str, max_chars: int = 1800) -> list[str]:
     if not text:
         return []
 
-    blocks = re.split(r"(\\n[ \\t]*\\n+)", text)
+    blocks = re.split(r"(\n[ \t]*\n+)", text)
     segments: list[str] = []
     for block in blocks:
         if not block:
@@ -168,7 +168,7 @@ def _translation_segments(text: str, max_chars: int = 1800) -> list[str]:
             segments.append(block)
             continue
 
-        parts = re.split(r"(?<=[.!?])(\\s+)", block)
+        parts = re.split(r"(?<=[.!?])(\s+)", block)
         units: list[str] = []
         for index in range(0, len(parts), 2):
             unit = parts[index]
@@ -187,7 +187,7 @@ def _translation_segments(text: str, max_chars: int = 1800) -> list[str]:
                 continue
             # An unusually long sentence: split at whitespace, never inside
             # a protected marker.
-            words = re.split(r"(\\s+)", unit)
+            words = re.split(r"(\s+)", unit)
             for word in words:
                 if current and len(current) + len(word) > max_chars:
                     segments.append(current)
