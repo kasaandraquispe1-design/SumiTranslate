@@ -190,6 +190,30 @@ class TranslationCoreTests(unittest.TestCase):
         )
         self.assertTrue(result["validation"]["passed"])
 
+    def test_text_inside_escaped_brace_math_is_translated_without_changing_formula(self):
+        source = r"\varphi_n(x) = \sup \{ (m/n)\omega(x) : \text{for } 0 \leqslant m \leqslant n \}"
+
+        def fake_translate(prompt):
+            if "PREVIOUS TRANSLATION TO REVIEW" in prompt:
+                block = prompt.split("<<<SUMIRE_SOURCE>>>", 1)[1].split("<<<END_SUMIRE_SOURCE>>>", 1)[0]
+            else:
+                block = prompt.split("<<<SUMIRE_TEXT>>>", 1)[1].split("<<<END_SUMIRE_TEXT>>>", 1)[0]
+            return block.strip("\n").replace("for ", "para ")
+
+        result = run_pipeline(
+            text=source,
+            source_lang="en",
+            target_lang="es",
+            translate_fn=fake_translate,
+        )
+
+        self.assertEqual(
+            result["translated"],
+            r"\varphi_n(x) = \sup \{ (m/n)\omega(x) : \text{para } 0 \leqslant m \leqslant n \}",
+            msg=repr(result),
+        )
+        self.assertTrue(result["validation"]["passed"])
+
     def test_review_failure_falls_back_without_blocking_translation(self):
         source = "Let f be continuous."
 
