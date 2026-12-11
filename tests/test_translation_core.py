@@ -65,8 +65,8 @@ class TranslationCoreTests(unittest.TestCase):
 
         def fake_translate(prompt):
             calls.append(prompt)
-            self.assertIn("[[LATEXCOMMANDA]]{EXERCISES}", prompt)
-            return "[[LATEXCOMMANDA]]{EJERCICIOS}"
+            self.assertIn("[[LATEXCOMMANDA]][[LATEXBRACEB]]EXERCISES[[LATEXBRACEC]]", prompt)
+            return "[[LATEXCOMMANDA]][[LATEXBRACEB]]EJERCICIOS[[LATEXBRACEC]]"
 
         result = run_pipeline(
             text=source,
