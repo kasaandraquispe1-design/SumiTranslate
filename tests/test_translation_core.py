@@ -265,7 +265,7 @@ son también funciones simples en $M(X, \mathbf{X}).
                 block = prompt.split("<<<SUMIRE_SOURCE>>>", 1)[1].split("<<<END_SUMIRE_SOURCE>>>", 1)[0]
             else:
                 block = prompt.split("<<<SUMIRE_TEXT>>>", 1)[1].split("<<<END_SUMIRE_TEXT>>>", 1)[0]
-            translated = block.strip("\\n")
+            translated = block.strip("\n")
             replacements = [
                 ("EXERCISES", "EJERCICIOS"),
                 ("If", "Si"),
@@ -274,12 +274,12 @@ son también funciones simples en $M(X, \mathbf{X}).
                 ("not necessarily standard", "no necesariamente estándar"),
                 ("representation", "representación"),
                 ("Let f, g", "Sean f, g"),
-                ("let \\\\omega", "sea \\\\omega"),
+                ("let ", "sea "),
                 ("be a simple function such that", "una función simple tal que"),
-                ("and let \\\\varphi_n", "y sea \\\\varphi_n"),
+                ("and let ", "y sea "),
                 ("Also let", "Asimismo, sea"),
                 ("Show that", "Demuestre que"),
-                ("and \\\\varphi_n", "y que \\\\varphi_n"),
+                ("and \\varphi_n", "y que \\varphi_n"),
             ]
             for before, after in replacements:
                 translated = translated.replace(before, after)
@@ -294,15 +294,15 @@ son también funciones simples en $M(X, \mathbf{X}).
 
         self.assertIsNotNone(result["translated"], msg=repr(result))
         translated = result["translated"]
-        self.assertIn(r"\\textbf{EJERCICIOS}", translated)
-        self.assertIn(r"\\vspace{1em}", translated)
+        self.assertIn(r"\textbf{EJERCICIOS}", translated)
+        self.assertIn(r"\vspace{1em}", translated)
         self.assertIn("4.A. Si la función simple", translated)
         self.assertIn("no necesariamente estándar", translated)
         self.assertIn("4.E. Sean f, g", translated)
         self.assertIn("Asimismo, sea", translated)
         self.assertIn("Demuestre que", translated)
-        self.assertIn(r"\\varphi = \\sum_{k=1}^m b_k \\chi_{F_k}", translated)
-        self.assertIn(r"\\psi_n(x) = \\sup", translated)
+        self.assertIn(r"\varphi = \sum_{k=1}^m b_k \chi_{F_k}", translated)
+        self.assertIn(r"\psi_n(x) = \sup", translated)
         self.assertNotIn("EXERCISES", translated)
         self.assertNotIn("Show that", translated)
         self.assertTrue(result["validation"]["passed"], msg=repr(result))
