@@ -112,12 +112,12 @@ def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
 
     # Code detection mistakes an exercise sentence beginning with "If" for
     # a code block. Guard only that first word so it remains translatable.
-    exercise_if_re = re.compile(r"(\[\[EXERCISELABEL[A-Z]+\]\])(?=If\b)")
+    exercise_if_re = re.compile(r"(\[\[EXERCISELABEL[A-Z]+\]\])(If\b)")
     text = exercise_if_re.sub(
         lambda match: (
             match.group(1)
             + add_marker("WORDGUARDOPEN", "")
-            + "If"
+            + match.group(2)
             + add_marker("WORDGUARDCLOSE", "")
         ),
         text,
