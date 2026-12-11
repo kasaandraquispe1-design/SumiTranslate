@@ -49,6 +49,55 @@ TEXT TO TRANSLATE:
 Output ONLY the translated text, nothing else."""
 
 
+
+def build_translation_review_prompt(
+    source_lang: str,
+    target_lang: str,
+    protected_source: str,
+    first_translation: str,
+    marker_list: list[dict[str, str]],
+) -> str:
+    """Ask Gemini to review completeness and repair omissions in a draft."""
+    marker_doc = (
+        "\\n".join(f"{item['marker']} (type: {item['type']})" for item in marker_list)
+        if marker_list
+        else "(none)"
+    )
+    return f"""You are a meticulous academic translation editor.
+The source language is {language_name(source_lang)} and the target language is {language_name(target_lang)}.
+
+Review the draft translation against the complete source text. The previous draft may be incomplete:
+- Check every sentence, clause, paragraph, heading, label and explanatory phrase.
+- Translate any natural-language text that was omitted or left in the source language.
+- Preserve the full meaning and do not summarize, shorten, skip or add content.
+- Keep the same paragraph and line structure whenever possible.
+- Copy every protected marker exactly, in the same order and number.
+- Never translate or alter markers, formulas, variables, numbers, code, URLs, citations or table delimiters.
+- Do not add notes or explain your changes.
+- Return the COMPLETE corrected translation only.
+
+Protected markers:
+{marker_doc}
+
+COMPLETE SOURCE (protected content is represented only by markers):
+<<<SUMIRE_SOURCE>>>
+{protected_source}
+<<<END_SUMIRE_SOURCE>>>
+
+PREVIOUS TRANSLATION TO REVIEW:
+<<<SUMIRE_DRAFT>>>
+{first_translation}
+<<<END_SUMIRE_DRAFT>>>
+
+Return the complete corrected translation only."""
+
+
+def _is_usable_review(protected_source: str, reviewed_translation: str) -> bool:
+    """Accept a review only when it is non-empty and preserves marker structure."""
+    if not isinstance(reviewed_translation, str) or not reviewed_translation.strip():
+        return False
+    return validate_markers(protected_source, reviewed_translation)["passed"]
+
 def run_pipeline(
     *,
     text: str,
@@ -62,6 +111,19 @@ def run_pipeline(
     marker_list = list_markers(store)
     prompt = build_translator_prompt(source_lang, target_lang, protected_text, marker_list)
     llm_result = translate_fn(prompt)
+
+    # Text-only completeness review: compare the full protected source with
+    # the first draft and repair omissions or leftover source-language text.
+    # A failed review never blocks an otherwise structurally valid draft.
+    try:
+        review_prompt = build_translation_review_prompt(
+            source_lang, target_lang, protected_text, llm_result, marker_list
+        )
+        reviewed_result = translate_fn(review_prompt)
+        if _is_usable_review(protected_text, reviewed_result):
+            llm_result = reviewed_result
+    except Exception:
+        pass
 
     # Fail closed before restoration. If the model changed marker structure,
     # restoring could silently produce an incomplete or duplicated document.
