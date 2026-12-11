@@ -112,7 +112,7 @@ class TranslationCoreTests(unittest.TestCase):
             translate_fn=fake_translate,
         )
 
-        self.assertEqual(len(calls), 6)  # translate + review for each of 3 blocks
+        self.assertEqual(len(calls), 6, msg=repr(result))  # translate + review for each of 3 blocks
         self.assertEqual(
             result["translated"],
             r"\textbf{EJERCICIOS}"
@@ -120,6 +120,7 @@ class TranslationCoreTests(unittest.TestCase):
             + "4.A. Si la función simple es medible, demuestre la identidad indicada."
             + "\n\n"
             + "4.E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad.",
+            msg=repr(result),
         )
         self.assertTrue(result["validation"]["passed"])
 
@@ -156,6 +157,7 @@ class TranslationCoreTests(unittest.TestCase):
             result["translated"],
             r"\textbf{EJERCICIOS}" + "\n" + r"\vspace{1em}" + "\n\n"
             + "4.E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad.",
+            msg=repr(result),
         )
         self.assertTrue(result["validation"]["passed"])
 
