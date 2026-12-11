@@ -91,10 +91,10 @@ class TranslationCoreTests(unittest.TestCase):
         def translated_block(source_block):
             if "EXERCISES" in source_block:
                 return source_block.replace("EXERCISES", "EJERCICIOS")
-            if "4.A. If the simple function" in source_block:
-                return "4.A. Si la función simple es medible, demuestre la identidad indicada."
-            if "4.E. Let f and g" in source_block:
-                return "4.E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad."
+            if "A. If the simple function" in source_block:
+                return source_block.replace("A. If the simple function is measurable, prove the stated identity.", "A. Si la función simple es medible, demuestre la identidad indicada.")
+            if "E. Let f and g" in source_block:
+                return source_block.replace("E. Let f and g be nonnegative measurable functions. Show the inequality.", "E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad.")
             return source_block
 
         def fake_translate(prompt):
@@ -141,8 +141,8 @@ class TranslationCoreTests(unittest.TestCase):
             return (
                 block.replace("EXERCISES", "EJERCICIOS")
                 .replace(
-                    "4.E. Let f and g be nonnegative measurable functions. Show the inequality.",
-                    "4.E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad.",
+                    "E. Let f and g be nonnegative measurable functions. Show the inequality.",
+                    "E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad.",
                 )
             )
 
