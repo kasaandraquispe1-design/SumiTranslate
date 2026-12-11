@@ -35,7 +35,7 @@ def _alpha_index(value: int) -> str:
 
 
 def _temporary_marker_sequence(text: str) -> list[str]:
-    return re.findall(r"\[\[(?:LATEXCOMMAND|LATEXBRACE|MATHWRAP|EXERCISELABEL)[A-Z]+\]\]", text)
+    return re.findall(r"\[\[(?:LATEXCOMMAND|LATEXBRACE|MATHWRAP|EXERCISELABEL|WORDGUARDOPEN|WORDGUARDCLOSE)[A-Z]+\]\]", text)
 
 
 def _is_usable_review(source: str, reviewed: object) -> bool:
@@ -109,6 +109,19 @@ def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
         )
 
     text = protect_exercise_labels(text)
+
+    # Code detection mistakes an exercise sentence beginning with "If" for
+    # a code block. Guard only that first word so it remains translatable.
+    exercise_if_re = re.compile(r"(\[\[EXERCISELABEL[A-Z]+\]\])(?=If\b)")
+    text = exercise_if_re.sub(
+        lambda match: (
+            match.group(1)
+            + add_marker("WORDGUARDOPEN", "")
+            + "If"
+            + add_marker("WORDGUARDCLOSE", "")
+        ),
+        text,
+    )
 
     math_wrapper_re = re.compile(
         r"\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]*\$"
@@ -186,6 +199,7 @@ STRICT RULES:
 8. Translate every natural-language heading, label, sentence, clause and explanatory phrase between markers.
 9. If a phrase is already in the target language, keep it as written; do not translate it again or paraphrase it.
 10. Exercise-label markers may contain the original exercise number and spacing; copy them exactly and translate the text immediately after them.
+11. Text between WORDGUARDOPEN and WORDGUARDCLOSE markers is ordinary language and must be translated normally; copy both markers exactly.
 
 Protected markers present in the text:
 {marker_doc}
@@ -220,6 +234,7 @@ Review the draft translation against the complete source text. The previous draf
 - Translate any natural-language text that was omitted or left in the source language.
 - Preserve passages already written in the target language; do not paraphrase or unnecessarily edit them.
 - Exercise-label markers include the exact original label and spacing; preserve them exactly.
+- Translate the ordinary-language word enclosed by WORDGUARD markers; preserve those markers.
 - Translate natural-language content inside LaTeX text-formatting braces; preserve the command, brace and math-chunk markers exactly.
 - Preserve the full meaning and do not summarize, shorten, skip or add content.
 - Keep the same paragraph and line structure whenever possible.
