@@ -95,7 +95,7 @@ class TranslationCoreTests(unittest.TestCase):
                 return (
                     source_block.replace("If", "Si")
                     .replace("the simple ", "la ")
-                    .replace("function", "función")
+                    .replace("function", "función simple")
                     .replace(" is measurable, prove the stated identity.", " es medible, demuestre la identidad indicada.")
                 )
             if "Let f and g" in source_block:
