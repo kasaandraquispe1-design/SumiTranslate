@@ -190,7 +190,7 @@ def build_translator_prompt(
 
 STRICT RULES:
 1. Translate ONLY natural language. Do NOT translate, rephrase, reorder, or explain any protected marker.
-2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCOMMANDA]], [[LATEXBRACEA]], [[MATHWRAPA]] and [[EXERCISELABELA]] MUST be copied exactly.
+2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCOMMANDA]], [[LATEXBRACEA]], [[MATHWRAPA]] and [[EXERCISELABELA]], [[WORDGUARDOPENA]] and [[WORDGUARDCLOSEA]] MUST be copied exactly.
 3. Markers are structural tokens. The complete marker sequence MUST remain identical: no marker may be removed, duplicated, renamed or reordered.
 4. Never modify protected numbers, mathematical notation, formulas, code, URLs, citations or table delimiters.
 5. LaTeX formatting commands, brace markers and math-chunk markers are structural. Copy them exactly and translate only the natural-language text between the brace markers.
@@ -366,7 +366,7 @@ def run_pipeline(
     # LaTeX formatting commands are structural markers, but their braced
     # natural-language content remains translatable.
     for marker, command in latex_commands.items():
-        marker_list.append({"marker": marker, "type": ("math_wrapper" if marker.startswith("[[MATHWRAP") else ("latex_brace" if marker.startswith("[[LATEXBRACE") else ("exercise_label" if marker.startswith("[[EXERCISELABEL") else "latex_command"))), "original": command})
+        marker_list.append({"marker": marker, "type": ("math_wrapper" if marker.startswith("[[MATHWRAP") else ("latex_brace" if marker.startswith("[[LATEXBRACE") else ("exercise_label" if marker.startswith("[[EXERCISELABEL") else ("word_guard" if marker.startswith("[[WORDGUARD") else "latex_command")))), "original": command})
 
     # Keep the marker inventory in source order, including temporary LaTeX markers.
     marker_list.sort(key=lambda item: protected_text.find(item["marker"]))
