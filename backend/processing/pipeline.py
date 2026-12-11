@@ -110,18 +110,28 @@ def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
 
     text = protect_exercise_labels(text)
 
-    # Code detection mistakes an exercise sentence beginning with "If" for
-    # a code block. Guard only that first word so it remains translatable.
-    exercise_if_re = re.compile(r"(\[\[EXERCISELABEL[A-Z]+\]\])(If\b)")
-    text = exercise_if_re.sub(
-        lambda match: (
-            match.group(1)
-            + add_marker("WORDGUARDOPEN", "")
-            + match.group(2)
-            + add_marker("WORDGUARDCLOSE", "")
-        ),
-        text,
+    # The shared code detector uses programming keywords as heuristics.
+    # In exercise prose, words such as "If" and "function" are ordinary text.
+    exercise_line_re = re.compile(r"(?m)^(\[\[EXERCISELABEL[A-Z]+\]\][^\n]*)")
+    code_keyword_re = re.compile(
+        r"\b(def|class|function|if|for|while|try|switch|namespace)\b",
+        re.IGNORECASE,
     )
+
+    def guard_exercise_keywords(match: re.Match[str]) -> str:
+        line = match.group(1)
+        if re.search(r"[{};]|==|=>|->|\bdef\s+\w+\s*\(", line):
+            return line
+        return code_keyword_re.sub(
+            lambda keyword: (
+                add_marker("WORDGUARDOPEN", "")
+                + keyword.group(0)
+                + add_marker("WORDGUARDCLOSE", "")
+            ),
+            line,
+        )
+
+    text = exercise_line_re.sub(guard_exercise_keywords, text)
 
     math_wrapper_re = re.compile(
         r"\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]*\$"
