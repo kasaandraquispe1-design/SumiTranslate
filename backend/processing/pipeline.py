@@ -34,43 +34,89 @@ def _alpha_index(value: int) -> str:
     return result
 
 
-def _latex_marker_sequence(text: str) -> list[str]:
-    return re.findall(r"\[\[LATEXCOMMAND[A-Z]+\]\]", text)
+def _temporary_marker_sequence(text: str) -> list[str]:
+    return re.findall(r"\[\[(?:LATEXCOMMAND|MATHWRAP)[A-Z]+\]\]", text)
 
 
 def _is_usable_review(source: str, reviewed: object) -> bool:
-    """Accept a review only when all structural and LaTeX markers survive."""
+    """Accept a review only when all structural and temporary markers survive."""
     if not isinstance(reviewed, str) or not reviewed.strip():
         return False
     return (
         validate_markers(source, reviewed)["passed"]
-        and _latex_marker_sequence(source) == _latex_marker_sequence(reviewed)
+        and _temporary_marker_sequence(source) == _temporary_marker_sequence(reviewed)
     )
 
 
 def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
-    """Expose text inside selected LaTeX formatting commands for translation.
+    """Expose words inside LaTeX text commands while protecting surrounding math.
 
-    Returns:
-      - text sent through the protector/LLM, with command markers;
-      - equivalent validation source, with non-linguistic private-use sentinels;
-      - marker -> original LaTeX command mapping.
+    Math wrappers containing \\text{...} are split into opaque math-chunk
+    markers around the visible text command. This is local to pasted-text
+    translation and does not change the shared document protector.
     """
-    commands: dict[str, str] = {}
-    validation_text = text
+    temporary_elements: dict[str, str] = {}
 
-    def replace_command(match: re.Match[str]) -> str:
-        marker = f"[[LATEXCOMMAND{_alpha_index(len(commands) + 1)}]]"
-        commands[marker] = match.group(0)
+    def add_marker(kind: str, original: str) -> str:
+        marker = f"[[{kind}{_alpha_index(len(temporary_elements) + 1)}]]"
+        temporary_elements[marker] = original
         return marker
 
-    llm_source = _TEXT_COMMAND_RE.sub(replace_command, text)
+    def matching_text_command_end(source: str, match: re.Match[str]) -> int | None:
+        opening = match.end()
+        if opening >= len(source) or source[opening] != "{":
+            return None
+        depth = 0
+        for index in range(opening, len(source)):
+            if source[index] == "{":
+                depth += 1
+            elif source[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    return index + 1
+        return None
 
-    for index, (marker, command) in enumerate(commands.items(), start=1):
+    def expose_text_inside_math(match: re.Match[str]) -> str:
+        wrapper = match.group(0)
+        spans: list[tuple[int, int]] = []
+        for command_match in _TEXT_COMMAND_RE.finditer(wrapper):
+            closing = matching_text_command_end(wrapper, command_match)
+            if closing is not None:
+                spans.append((command_match.start(), closing))
+        if not spans:
+            return wrapper
+
+        pieces: list[str] = []
+        cursor = 0
+        for span_start, span_end in spans:
+            if span_start < cursor:
+                continue
+            math_chunk = wrapper[cursor:span_start]
+            if math_chunk:
+                pieces.append(add_marker("MATHWRAP", math_chunk))
+            pieces.append(wrapper[span_start:span_end])
+            cursor = span_end
+        math_chunk = wrapper[cursor:]
+        if math_chunk:
+            pieces.append(add_marker("MATHWRAP", math_chunk))
+        return "".join(pieces)
+
+    math_wrapper_re = re.compile(
+        r"\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]*\$"
+    )
+    llm_source = math_wrapper_re.sub(expose_text_inside_math, text)
+
+    def replace_text_command(match: re.Match[str]) -> str:
+        return add_marker("LATEXCOMMAND", match.group(0))
+
+    llm_source = _TEXT_COMMAND_RE.sub(replace_text_command, llm_source)
+
+    validation_text = llm_source
+    for index, marker in enumerate(temporary_elements, start=1):
         sentinel = f"{_SENTINEL_OPEN}{index:03d}{_SENTINEL_CLOSE}"
-        validation_text = validation_text.replace(command, sentinel, 1)
+        validation_text = validation_text.replace(marker, sentinel)
 
-    return llm_source, validation_text, commands
+    return llm_source, validation_text, temporary_elements
 
 
 def _commands_as_sentinels(text: str, commands: dict[str, str]) -> str:
@@ -106,7 +152,7 @@ def build_translator_prompt(
 
 STRICT RULES:
 1. Translate ONLY natural language. Do NOT translate, rephrase, reorder, or explain any protected marker.
-2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCOMMANDA]] MUST be copied exactly.
+2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCOMMANDA]] and [[MATHWRAPA]] MUST be copied exactly.
 3. Markers are structural tokens. The complete marker sequence MUST remain identical: no marker may be removed, duplicated, renamed or reordered.
 4. Never modify protected numbers, mathematical notation, formulas, code, URLs, citations or table delimiters.
 5. LaTeX formatting commands may appear as markers immediately before braces. Translate the natural-language content inside those braces, while preserving the braces and command markers.
@@ -278,7 +324,7 @@ def run_pipeline(
     # LaTeX formatting commands are structural markers, but their braced
     # natural-language content remains translatable.
     for marker, command in latex_commands.items():
-        marker_list.append({"marker": marker, "type": "latex_command", "original": command})
+        marker_list.append({"marker": marker, "type": ("math_wrapper" if marker.startswith("[[MATHWRAP") else "latex_command"), "original": command})
 
     # Keep the marker inventory in source order, including temporary LaTeX markers.
     marker_list.sort(key=lambda item: protected_text.find(item["marker"]))
@@ -305,8 +351,8 @@ def run_pipeline(
     # Fail closed only for structural marker damage, never for language
     # completeness. This prevents restoration from silently corrupting math.
     marker_validation = validate_markers(protected_text, llm_result)
-    latex_markers_valid = (
-        _latex_marker_sequence(protected_text) == _latex_marker_sequence(llm_result)
+    temporary_markers_valid = (
+        _temporary_marker_sequence(protected_text) == _temporary_marker_sequence(llm_result)
     )
     if not marker_validation["passed"] or not latex_markers_valid:
         return {
@@ -319,7 +365,7 @@ def run_pipeline(
                 "checked": protected_count + len(latex_commands),
                 "markerValidation": marker_validation,
                 "issues": marker_validation["issues"] + (
-                    [] if latex_markers_valid else [{"type": "latex_marker_sequence_changed"}]
+                    [] if latex_markers_valid else [{"type": "temporary_marker_sequence_changed"}]
                 ),
             },
             "error": "Translation blocked: protected markers were modified.",
