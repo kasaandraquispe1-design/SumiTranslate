@@ -6,6 +6,7 @@ The LLM never receives original protected content.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 from backend.core.languages import language_name
@@ -14,6 +15,57 @@ from backend.processing.word_counter import count_words
 from backend.validation.validator import validate, validate_markers
 
 TranslateFn = Callable[[str], str]
+
+# These LaTeX commands format natural-language text. Protect the command,
+# but leave its braced content visible to the translator.
+_TEXT_COMMAND_RE = re.compile(
+    r"\\(textbf|textit|textnormal|textrm|textsf|emph|underline|text|mbox)\*?(?![A-Za-z])"
+)
+_SENTINEL_OPEN = "\ue000"
+_SENTINEL_CLOSE = "\ue001"
+
+
+def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
+    """Expose text inside selected LaTeX formatting commands for translation.
+
+    Returns:
+      - text sent through the protector/LLM, with command markers;
+      - equivalent validation source, with non-linguistic private-use sentinels;
+      - marker -> original LaTeX command mapping.
+    """
+    commands: dict[str, str] = {}
+    validation_text = text
+
+    def replace_command(match: re.Match[str]) -> str:
+        marker = f"[[LATEXCMD_{len(commands) + 1:03d}]]"
+        commands[marker] = match.group(0)
+        return marker
+
+    llm_source = _TEXT_COMMAND_RE.sub(replace_command, text)
+
+    for index, (marker, command) in enumerate(commands.items(), start=1):
+        sentinel = f"{_SENTINEL_OPEN}{index:03d}{_SENTINEL_CLOSE}"
+        validation_text = validation_text.replace(command, sentinel, 1)
+
+    return llm_source, validation_text, commands
+
+
+def _commands_as_sentinels(text: str, commands: dict[str, str]) -> str:
+    """Replace temporary LaTeX command markers before final structural checks."""
+    result = text
+    for index, marker in enumerate(commands, start=1):
+        sentinel = f"{_SENTINEL_OPEN}{index:03d}{_SENTINEL_CLOSE}"
+        result = result.replace(marker, sentinel)
+    return result
+
+
+def _restore_latex_commands(text: str, commands: dict[str, str]) -> str:
+    """Restore original LaTeX formatting commands after validation."""
+    result = text
+    for index, (marker, command) in enumerate(commands.items(), start=1):
+        sentinel = f"{_SENTINEL_OPEN}{index:03d}{_SENTINEL_CLOSE}"
+        result = result.replace(sentinel, command)
+    return result
 
 
 def build_translator_prompt(
@@ -31,12 +83,13 @@ def build_translator_prompt(
 
 STRICT RULES:
 1. Translate ONLY natural language. Do NOT translate, rephrase, reorder, or explain any protected marker.
-2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] MUST be copied exactly.
+2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCMD_001]] MUST be copied exactly.
 3. Markers are structural tokens. The complete marker sequence MUST remain identical: no marker may be removed, duplicated, renamed or reordered.
 4. Never modify protected numbers, mathematical notation, formulas, code, URLs, citations or table delimiters.
-5. Do NOT add notes, explanations, prefaces, or commentary. Output ONLY the translated text.
-6. Preserve line breaks and paragraph boundaries whenever possible.
-7. Translate the natural-language text between markers, but never translate marker text itself.
+5. LaTeX formatting commands may appear as markers immediately before braces. Translate the natural-language content inside those braces, while preserving the braces and command markers.
+6. Do NOT add notes, explanations, prefaces, or commentary. Output ONLY the translated text.
+7. Preserve line breaks and paragraph boundaries whenever possible.
+8. Translate every natural-language heading, label, sentence, clause and explanatory phrase between markers.
 
 Protected markers present in the text:
 {marker_doc}
@@ -46,8 +99,7 @@ TEXT TO TRANSLATE:
 {protected_text}
 <<<END_SUMIRE_TEXT>>>
 
-Output ONLY the translated text, nothing else."""
-
+Output ONLY the complete translated text, nothing else."""
 
 
 def build_translation_review_prompt(
@@ -67,8 +119,10 @@ def build_translation_review_prompt(
 The source language is {language_name(source_lang)} and the target language is {language_name(target_lang)}.
 
 Review the draft translation against the complete source text. The previous draft may be incomplete:
-- Check every sentence, clause, paragraph, heading, label and explanatory phrase.
+- Compare the source and draft from beginning to end, in order.
+- Check every sentence, clause, paragraph, heading, exercise label and explanatory phrase.
 - Translate any natural-language text that was omitted or left in the source language.
+- Translate natural-language content inside LaTeX text-formatting braces; preserve the command marker and braces.
 - Preserve the full meaning and do not summarize, shorten, skip or add content.
 - Keep the same paragraph and line structure whenever possible.
 - Copy every protected marker exactly, in the same order and number.
@@ -98,6 +152,7 @@ def _is_usable_review(protected_source: str, reviewed_translation: str) -> bool:
         return False
     return validate_markers(protected_source, reviewed_translation)["passed"]
 
+
 def run_pipeline(
     *,
     text: str,
@@ -105,10 +160,17 @@ def run_pipeline(
     target_lang: str,
     translate_fn: TranslateFn,
 ) -> dict:
-    """Protect -> count -> translate -> validate -> restore -> validate."""
-    protected_text, store, protected_count = protect_text(text)
+    """Protect -> translate -> validate markers -> restore -> validate final."""
+    llm_source, validation_source, latex_commands = _prepare_latex_text_commands(text)
+    protected_text, store, protected_count = protect_text(llm_source)
     counts = count_words(text)
     marker_list = list_markers(store)
+
+    # LaTeX formatting commands are structural markers, but their braced
+    # natural-language content remains translatable.
+    for marker, command in latex_commands.items():
+        marker_list.append({"marker": marker, "type": "latex_command", "original": command})
+
     prompt = build_translator_prompt(source_lang, target_lang, protected_text, marker_list)
     llm_result = translate_fn(prompt)
 
@@ -125,18 +187,18 @@ def run_pipeline(
     except Exception:
         pass
 
-    # Fail closed before restoration. If the model changed marker structure,
-    # restoring could silently produce an incomplete or duplicated document.
+    # Fail closed only for structural marker damage, never for language
+    # completeness. This prevents restoration from silently corrupting math.
     marker_validation = validate_markers(protected_text, llm_result)
     if not marker_validation["passed"]:
         return {
             "translated": None,
             "counts": counts,
-            "protectedCount": protected_count,
+            "protectedCount": protected_count + len(latex_commands),
             "protectedElements": marker_list,
             "validation": {
                 "passed": False,
-                "checked": protected_count,
+                "checked": protected_count + len(latex_commands),
                 "markerValidation": marker_validation,
                 "issues": marker_validation["issues"],
             },
@@ -144,18 +206,25 @@ def run_pipeline(
         }
 
     restored = restore_markers(llm_result, store)
+    restored_for_validation = _commands_as_sentinels(restored, latex_commands)
+    protected_for_validation = _commands_as_sentinels(protected_text, latex_commands)
+    translated_for_validation = _commands_as_sentinels(llm_result, latex_commands)
+
     validation = validate(
-        text,
-        restored,
+        validation_source,
+        restored_for_validation,
         store,
-        protected_source=protected_text,
-        translated_protected=llm_result,
+        protected_source=protected_for_validation,
+        translated_protected=translated_for_validation,
     )
 
+    # The original LaTeX command is restored only after structural validation.
+    final_translation = _restore_latex_commands(restored_for_validation, latex_commands)
+
     return {
-        "translated": restored if validation["passed"] else None,
+        "translated": final_translation if validation["passed"] else None,
         "counts": counts,
-        "protectedCount": protected_count,
+        "protectedCount": protected_count + len(latex_commands),
         "protectedElements": marker_list,
         "validation": validation,
     }
