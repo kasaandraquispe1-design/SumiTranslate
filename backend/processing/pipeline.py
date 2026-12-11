@@ -35,7 +35,7 @@ def _alpha_index(value: int) -> str:
 
 
 def _temporary_marker_sequence(text: str) -> list[str]:
-    return re.findall(r"\[\[(?:LATEXCOMMAND|LATEXBRACE|MATHWRAP)[A-Z]+\]\]", text)
+    return re.findall(r"\[\[(?:LATEXCOMMAND|LATEXBRACE|MATHWRAP|EXERCISELABEL)[A-Z]+\]\]", text)
 
 
 def _is_usable_review(source: str, reviewed: object) -> bool:
@@ -101,6 +101,15 @@ def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
             pieces.append(add_marker("MATHWRAP", math_chunk))
         return "".join(pieces)
 
+    def protect_exercise_labels(source: str) -> str:
+        label_re = re.compile(r"(?m)^([ \t]*\d+\.[A-Z]\.)[ \t]+")
+        return label_re.sub(
+            lambda match: add_marker("EXERCISELABEL", match.group(0)),
+            source,
+        )
+
+    text = protect_exercise_labels(text)
+
     math_wrapper_re = re.compile(
         r"\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]*\$"
     )
@@ -129,7 +138,7 @@ def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
 
     validation_text = llm_source
     for index, marker in enumerate(temporary_elements, start=1):
-        sentinel = f"{_SENTINEL_OPEN}{index:03d}{_SENTINEL_CLOSE}"
+        sentinel = f"{_SENTINEL_OPEN}{_alpha_index(index)}{_SENTINEL_CLOSE}"
         validation_text = validation_text.replace(marker, sentinel)
 
     return llm_source, validation_text, temporary_elements
@@ -139,7 +148,7 @@ def _commands_as_sentinels(text: str, commands: dict[str, str]) -> str:
     """Replace temporary LaTeX command markers before final structural checks."""
     result = text
     for index, marker in enumerate(commands, start=1):
-        sentinel = f"{_SENTINEL_OPEN}{index:03d}{_SENTINEL_CLOSE}"
+        sentinel = f"{_SENTINEL_OPEN}{_alpha_index(index)}{_SENTINEL_CLOSE}"
         result = result.replace(marker, sentinel)
     return result
 
@@ -148,7 +157,7 @@ def _restore_latex_commands(text: str, commands: dict[str, str]) -> str:
     """Restore original LaTeX formatting commands after validation."""
     result = text
     for index, (marker, command) in enumerate(commands.items(), start=1):
-        sentinel = f"{_SENTINEL_OPEN}{index:03d}{_SENTINEL_CLOSE}"
+        sentinel = f"{_SENTINEL_OPEN}{_alpha_index(index)}{_SENTINEL_CLOSE}"
         result = result.replace(sentinel, command)
     return result
 
@@ -168,7 +177,7 @@ def build_translator_prompt(
 
 STRICT RULES:
 1. Translate ONLY natural language. Do NOT translate, rephrase, reorder, or explain any protected marker.
-2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCOMMANDA]], [[LATEXBRACEA]] and [[MATHWRAPA]] MUST be copied exactly.
+2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCOMMANDA]], [[LATEXBRACEA]], [[MATHWRAPA]] and [[EXERCISELABELA]] MUST be copied exactly.
 3. Markers are structural tokens. The complete marker sequence MUST remain identical: no marker may be removed, duplicated, renamed or reordered.
 4. Never modify protected numbers, mathematical notation, formulas, code, URLs, citations or table delimiters.
 5. LaTeX formatting commands, brace markers and math-chunk markers are structural. Copy them exactly and translate only the natural-language text between the brace markers.
@@ -340,7 +349,7 @@ def run_pipeline(
     # LaTeX formatting commands are structural markers, but their braced
     # natural-language content remains translatable.
     for marker, command in latex_commands.items():
-        marker_list.append({"marker": marker, "type": ("math_wrapper" if marker.startswith("[[MATHWRAP") else ("latex_brace" if marker.startswith("[[LATEXBRACE") else "latex_command")), "original": command})
+        marker_list.append({"marker": marker, "type": ("math_wrapper" if marker.startswith("[[MATHWRAP") else ("latex_brace" if marker.startswith("[[LATEXBRACE") else ("exercise_label" if marker.startswith("[[EXERCISELABEL") else "latex_command"))), "original": command})
 
     # Keep the marker inventory in source order, including temporary LaTeX markers.
     marker_list.sort(key=lambda item: protected_text.find(item["marker"]))
