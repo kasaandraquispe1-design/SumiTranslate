@@ -171,6 +171,9 @@ def run_pipeline(
     for marker, command in latex_commands.items():
         marker_list.append({"marker": marker, "type": "latex_command", "original": command})
 
+    # Keep the marker inventory in source order, including temporary LaTeX markers.
+    marker_list.sort(key=lambda item: protected_text.find(item["marker"]))
+
     prompt = build_translator_prompt(source_lang, target_lang, protected_text, marker_list)
     llm_result = translate_fn(prompt)
 
