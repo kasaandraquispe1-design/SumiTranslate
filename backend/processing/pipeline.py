@@ -134,7 +134,7 @@ def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
     text = exercise_line_re.sub(guard_exercise_keywords, text)
 
     math_wrapper_re = re.compile(
-        r"\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]*\$"
+        r"\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\\\{[\s\S]*?\\\}|\$[^$\n]*\$"
     )
     llm_source = math_wrapper_re.sub(expose_text_inside_math, text)
 
