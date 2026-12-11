@@ -210,9 +210,9 @@ STRICT RULES:
 9. Translate the words inside LaTeX formatting commands such as \\textbf{EXERCISES}; the command is structural, but its human-readable content is not.
 10. If a phrase is already in the target language, keep it as written; do not translate it again or paraphrase it.
 11. Examples for English to Spanish: EXERCISES -> EJERCICIOS; If -> Si; Let -> Sea/Sean according to context; Also let -> Asimismo, sea; Show that -> Demuestre que.
-12. Never return a mixed-language exercise when the requested target is Spanish. Translate all ordinary prose, including text before and after displayed equations.
-10. Exercise-label markers may contain the original exercise number and spacing; copy them exactly and translate the text immediately after them.
-11. Text between WORDGUARDOPEN and WORDGUARDCLOSE markers is ordinary language and must be translated normally; copy both markers exactly.
+12. Never return a mixed-language result. Translate all ordinary prose into the requested target language, including text before and after displayed equations.
+13. Exercise-label markers may contain the original exercise number and spacing; copy them exactly and translate the text immediately after them.
+14. Text between WORDGUARDOPEN and WORDGUARDCLOSE markers is ordinary language and must be translated normally; copy both markers exactly.
 
 Protected markers present in the text:
 {marker_doc}
