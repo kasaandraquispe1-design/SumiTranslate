@@ -120,7 +120,7 @@ def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
 
     def guard_exercise_keywords(match: re.Match[str]) -> str:
         line = match.group(1)
-        if re.search(r"[{};]|==|=>|->|\bdef\s+\w+\s*\(", line):
+        if re.search(r";|==|=>|->|\bdef\s+\w+\s*\(|\bfunction\s+\w+\s*\(", line):
             return line
         return code_keyword_re.sub(
             lambda keyword: (
