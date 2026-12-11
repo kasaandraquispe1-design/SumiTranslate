@@ -59,7 +59,7 @@ def build_translation_review_prompt(
 ) -> str:
     """Ask Gemini to review completeness and repair omissions in a draft."""
     marker_doc = (
-        "\\n".join(f"{item['marker']} (type: {item['type']})" for item in marker_list)
+        "\n".join(f"{item['marker']} (type: {item['type']})" for item in marker_list)
         if marker_list
         else "(none)"
     )
