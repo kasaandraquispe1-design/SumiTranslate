@@ -123,6 +123,42 @@ class TranslationCoreTests(unittest.TestCase):
         )
         self.assertTrue(result["validation"]["passed"])
 
+    def test_text_heading_is_translated_while_latex_spacing_and_commands_survive(self):
+        source = (
+            r"\textbf{EXERCISES}"
+            + "\n"
+            + r"\vspace{1em}"
+            + "\n\n"
+            + "4.E. Let f and g be nonnegative measurable functions. Show the inequality."
+        )
+
+        def fake_translate(prompt):
+            if "PREVIOUS TRANSLATION TO REVIEW" in prompt:
+                block = prompt.split("<<<SUMIRE_SOURCE>>>", 1)[1].split("<<<END_SUMIRE_SOURCE>>>", 1)[0]
+            else:
+                block = prompt.split("<<<SUMIRE_TEXT>>>", 1)[1].split("<<<END_SUMIRE_TEXT>>>", 1)[0]
+            return (
+                block.replace("EXERCISES", "EJERCICIOS")
+                .replace(
+                    "4.E. Let f and g be nonnegative measurable functions. Show the inequality.",
+                    "4.E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad.",
+                )
+            )
+
+        result = run_pipeline(
+            text=source,
+            source_lang="en",
+            target_lang="es",
+            translate_fn=fake_translate,
+        )
+
+        self.assertEqual(
+            result["translated"],
+            r"\textbf{EJERCICIOS}" + "\n" + r"\vspace{1em}" + "\n\n"
+            + "4.E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad.",
+        )
+        self.assertTrue(result["validation"]["passed"])
+
     def test_review_failure_falls_back_without_blocking_translation(self):
         source = "Let f be continuous."
 
