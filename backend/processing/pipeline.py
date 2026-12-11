@@ -354,7 +354,7 @@ def run_pipeline(
     temporary_markers_valid = (
         _temporary_marker_sequence(protected_text) == _temporary_marker_sequence(llm_result)
     )
-    if not marker_validation["passed"] or not latex_markers_valid:
+    if not marker_validation["passed"] or not temporary_markers_valid:
         return {
             "translated": None,
             "counts": counts,
@@ -365,7 +365,7 @@ def run_pipeline(
                 "checked": protected_count + len(latex_commands),
                 "markerValidation": marker_validation,
                 "issues": marker_validation["issues"] + (
-                    [] if latex_markers_valid else [{"type": "temporary_marker_sequence_changed"}]
+                    [] if temporary_markers_valid else [{"type": "temporary_marker_sequence_changed"}]
                 ),
             },
             "error": "Translation blocked: protected markers were modified.",
