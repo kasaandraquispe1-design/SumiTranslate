@@ -113,6 +113,7 @@ STRICT RULES:
 6. Do NOT add notes, explanations, prefaces, or commentary. Output ONLY the translated text.
 7. Preserve line breaks and paragraph boundaries whenever possible.
 8. Translate every natural-language heading, label, sentence, clause and explanatory phrase between markers.
+9. If a phrase is already in the target language, keep it as written; do not translate it again or paraphrase it.
 
 Protected markers present in the text:
 {marker_doc}
@@ -145,6 +146,7 @@ Review the draft translation against the complete source text. The previous draf
 - Compare the source and draft from beginning to end, in order.
 - Check every sentence, clause, paragraph, heading, exercise label and explanatory phrase.
 - Translate any natural-language text that was omitted or left in the source language.
+- Preserve passages already written in the target language; do not paraphrase or unnecessarily edit them.
 - Translate natural-language content inside LaTeX text-formatting braces; preserve the command marker and braces.
 - Preserve the full meaning and do not summarize, shorten, skip or add content.
 - Keep the same paragraph and line structure whenever possible.
