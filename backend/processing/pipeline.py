@@ -185,6 +185,7 @@ STRICT RULES:
 7. Preserve line breaks and paragraph boundaries whenever possible.
 8. Translate every natural-language heading, label, sentence, clause and explanatory phrase between markers.
 9. If a phrase is already in the target language, keep it as written; do not translate it again or paraphrase it.
+10. Exercise-label markers may contain the original exercise number and spacing; copy them exactly and translate the text immediately after them.
 
 Protected markers present in the text:
 {marker_doc}
@@ -218,6 +219,7 @@ Review the draft translation against the complete source text. The previous draf
 - Check every sentence, clause, paragraph, heading, exercise label and explanatory phrase.
 - Translate any natural-language text that was omitted or left in the source language.
 - Preserve passages already written in the target language; do not paraphrase or unnecessarily edit them.
+- Exercise-label markers include the exact original label and spacing; preserve them exactly.
 - Translate natural-language content inside LaTeX text-formatting braces; preserve the command, brace and math-chunk markers exactly.
 - Preserve the full meaning and do not summarize, shorten, skip or add content.
 - Keep the same paragraph and line structure whenever possible.
