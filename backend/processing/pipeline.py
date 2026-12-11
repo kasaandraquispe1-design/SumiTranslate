@@ -146,11 +146,95 @@ PREVIOUS TRANSLATION TO REVIEW:
 Return the complete corrected translation only."""
 
 
-def _is_usable_review(protected_source: str, reviewed_translation: str) -> bool:
-    """Accept a review only when it is non-empty and preserves marker structure."""
-    if not isinstance(reviewed_translation, str) or not reviewed_translation.strip():
-        return False
-    return validate_markers(protected_source, reviewed_translation)["passed"]
+def _translation_segments(text: str, max_chars: int = 1800) -> list[str]:
+    """Keep blank-line-separated paragraphs/exercises in independent requests.
+
+    Long paragraphs are split at sentence boundaries. Whitespace separators
+    are retained as standalone segments so reconstruction is byte-for-byte
+    faithful apart from translated natural-language text.
+    """
+    if not text:
+        return []
+
+    blocks = re.split(r"(\\n[ \\t]*\\n+)", text)
+    segments: list[str] = []
+    for block in blocks:
+        if not block:
+            continue
+        if not block.strip():
+            segments.append(block)
+            continue
+        if len(block) <= max_chars:
+            segments.append(block)
+            continue
+
+        parts = re.split(r"(?<=[.!?])(\\s+)", block)
+        units: list[str] = []
+        for index in range(0, len(parts), 2):
+            unit = parts[index]
+            if index + 1 < len(parts):
+                unit += parts[index + 1]
+            if unit:
+                units.append(unit)
+
+        current = ""
+        for unit in units:
+            if current and len(current) + len(unit) > max_chars:
+                segments.append(current)
+                current = ""
+            if len(unit) <= max_chars:
+                current += unit
+                continue
+            # An unusually long sentence: split at whitespace, never inside
+            # a protected marker.
+            words = re.split(r"(\\s+)", unit)
+            for word in words:
+                if current and len(current) + len(word) > max_chars:
+                    segments.append(current)
+                    current = ""
+                current += word
+        if current:
+            segments.append(current)
+
+    return segments
+
+
+def _translate_and_review_segment(
+    *,
+    segment: str,
+    source_lang: str,
+    target_lang: str,
+    marker_list: list[dict[str, str]],
+    translate_fn: TranslateFn,
+) -> str:
+    """Translate one independent block, then repair omissions if review works."""
+    segment_markers = [
+        item for item in marker_list if item["marker"] in segment
+    ]
+    prompt = build_translator_prompt(
+        source_lang, target_lang, segment, segment_markers
+    )
+    first_draft = translate_fn(prompt)
+    if not isinstance(first_draft, str) or not first_draft.strip():
+        # Preserve the existing no-empty-output behavior; do not silently
+        # concatenate a missing exercise or paragraph.
+        raise RuntimeError("Gemini devolvió un segmento vacío.")
+
+    try:
+        review_prompt = build_translation_review_prompt(
+            source_lang,
+            target_lang,
+            segment,
+            first_draft,
+            segment_markers,
+        )
+        reviewed = translate_fn(review_prompt)
+        if _is_usable_review(segment, reviewed):
+            return reviewed
+    except Exception:
+        # A failed review must never discard a usable first draft.
+        pass
+    return first_draft
 
 
 def run_pipeline(
@@ -174,21 +258,24 @@ def run_pipeline(
     # Keep the marker inventory in source order, including temporary LaTeX markers.
     marker_list.sort(key=lambda item: protected_text.find(item["marker"]))
 
-    prompt = build_translator_prompt(source_lang, target_lang, protected_text, marker_list)
-    llm_result = translate_fn(prompt)
-
-    # Text-only completeness review: compare the full protected source with
-    # the first draft and repair omissions or leftover source-language text.
-    # A failed review never blocks an otherwise structurally valid draft.
-    try:
-        review_prompt = build_translation_review_prompt(
-            source_lang, target_lang, protected_text, llm_result, marker_list
+    # Translate each paragraph/exercise independently. This prevents a long
+    # mixed-format input from silently losing its final exercises. Blank-line
+    # separators are copied directly to preserve the source layout.
+    translated_segments: list[str] = []
+    for segment in _translation_segments(protected_text):
+        if not segment.strip():
+            translated_segments.append(segment)
+            continue
+        translated_segments.append(
+            _translate_and_review_segment(
+                segment=segment,
+                source_lang=source_lang,
+                target_lang=target_lang,
+                marker_list=marker_list,
+                translate_fn=translate_fn,
+            )
         )
-        reviewed_result = translate_fn(review_prompt)
-        if _is_usable_review(protected_text, reviewed_result):
-            llm_result = reviewed_result
-    except Exception:
-        pass
+    llm_result = "".join(translated_segments)
 
     # Fail closed only for structural marker damage, never for language
     # completeness. This prevents restoration from silently corrupting math.
