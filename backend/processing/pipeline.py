@@ -35,7 +35,7 @@ def _alpha_index(value: int) -> str:
 
 
 def _latex_marker_sequence(text: str) -> list[str]:
-    return re.findall(r"\\[\\[LATEXCOMMAND[A-Z]+\\]\\]", text)
+    return re.findall(r"\[\[LATEXCOMMAND[A-Z]+\]\]", text)
 
 
 def _is_usable_review(source: str, reviewed: object) -> bool:
@@ -106,7 +106,7 @@ def build_translator_prompt(
 
 STRICT RULES:
 1. Translate ONLY natural language. Do NOT translate, rephrase, reorder, or explain any protected marker.
-2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCMD_001]] MUST be copied exactly.
+2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCOMMANDA]] MUST be copied exactly.
 3. Markers are structural tokens. The complete marker sequence MUST remain identical: no marker may be removed, duplicated, renamed or reordered.
 4. Never modify protected numbers, mathematical notation, formulas, code, URLs, citations or table delimiters.
 5. LaTeX formatting commands may appear as markers immediately before braces. Translate the natural-language content inside those braces, while preserving the braces and command markers.
@@ -303,7 +303,10 @@ def run_pipeline(
     # Fail closed only for structural marker damage, never for language
     # completeness. This prevents restoration from silently corrupting math.
     marker_validation = validate_markers(protected_text, llm_result)
-    if not marker_validation["passed"]:
+    latex_markers_valid = (
+        _latex_marker_sequence(protected_text) == _latex_marker_sequence(llm_result)
+    )
+    if not marker_validation["passed"] or not latex_markers_valid:
         return {
             "translated": None,
             "counts": counts,
