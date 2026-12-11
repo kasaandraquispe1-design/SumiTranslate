@@ -35,7 +35,7 @@ def _alpha_index(value: int) -> str:
 
 
 def _temporary_marker_sequence(text: str) -> list[str]:
-    return re.findall(r"\[\[(?:LATEXCOMMAND|MATHWRAP)[A-Z]+\]\]", text)
+    return re.findall(r"\[\[(?:LATEXCOMMAND|LATEXBRACE|MATHWRAP)[A-Z]+\]\]", text)
 
 
 def _is_usable_review(source: str, reviewed: object) -> bool:
@@ -106,10 +106,26 @@ def _prepare_latex_text_commands(text: str) -> tuple[str, str, dict[str, str]]:
     )
     llm_source = math_wrapper_re.sub(expose_text_inside_math, text)
 
-    def replace_text_command(match: re.Match[str]) -> str:
-        return add_marker("LATEXCOMMAND", match.group(0))
+    def expose_text_command(source: str) -> str:
+        pieces: list[str] = []
+        cursor = 0
+        for command_match in _TEXT_COMMAND_RE.finditer(source):
+            closing = matching_text_command_end(source, command_match)
+            if closing is None or command_match.start() < cursor:
+                continue
+            pieces.append(source[cursor:command_match.start()])
+            pieces.append(add_marker("LATEXCOMMAND", command_match.group(0)))
+            body = source[command_match.end():closing]
+            for character in body:
+                if character in "{}":
+                    pieces.append(add_marker("LATEXBRACE", character))
+                else:
+                    pieces.append(character)
+            cursor = closing
+        pieces.append(source[cursor:])
+        return "".join(pieces)
 
-    llm_source = _TEXT_COMMAND_RE.sub(replace_text_command, llm_source)
+    llm_source = expose_text_command(llm_source)
 
     validation_text = llm_source
     for index, marker in enumerate(temporary_elements, start=1):
@@ -152,10 +168,10 @@ def build_translator_prompt(
 
 STRICT RULES:
 1. Translate ONLY natural language. Do NOT translate, rephrase, reorder, or explain any protected marker.
-2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCOMMANDA]] and [[MATHWRAPA]] MUST be copied exactly.
+2. Every marker such as [[MATH_001]], [[NUMBER_002]], [[TABLE_003]], [[CODE_004]], [[URL_005]], [[CITE_006]] or [[LATEXCOMMANDA]], [[LATEXBRACEA]] and [[MATHWRAPA]] MUST be copied exactly.
 3. Markers are structural tokens. The complete marker sequence MUST remain identical: no marker may be removed, duplicated, renamed or reordered.
 4. Never modify protected numbers, mathematical notation, formulas, code, URLs, citations or table delimiters.
-5. LaTeX formatting commands may appear as markers immediately before braces. Translate the natural-language content inside those braces, while preserving the braces and command markers.
+5. LaTeX formatting commands, brace markers and math-chunk markers are structural. Copy them exactly and translate only the natural-language text between the brace markers.
 6. Do NOT add notes, explanations, prefaces, or commentary. Output ONLY the translated text.
 7. Preserve line breaks and paragraph boundaries whenever possible.
 8. Translate every natural-language heading, label, sentence, clause and explanatory phrase between markers.
@@ -193,7 +209,7 @@ Review the draft translation against the complete source text. The previous draf
 - Check every sentence, clause, paragraph, heading, exercise label and explanatory phrase.
 - Translate any natural-language text that was omitted or left in the source language.
 - Preserve passages already written in the target language; do not paraphrase or unnecessarily edit them.
-- Translate natural-language content inside LaTeX text-formatting braces; preserve the command marker and braces.
+- Translate natural-language content inside LaTeX text-formatting braces; preserve the command, brace and math-chunk markers exactly.
 - Preserve the full meaning and do not summarize, shorten, skip or add content.
 - Keep the same paragraph and line structure whenever possible.
 - Copy every protected marker exactly, in the same order and number.
