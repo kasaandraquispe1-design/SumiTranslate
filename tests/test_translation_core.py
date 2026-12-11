@@ -83,7 +83,7 @@ class TranslationCoreTests(unittest.TestCase):
     def test_pipeline_translates_each_exercise_block_including_heading_and_last_exercise(self):
         source = "\n\n".join([
             r"\textbf{EXERCISES}",
-            r"4.A. If the simple function is measurable on M^+(X, \\mathbf{X}), prove the stated identity.",
+            r"4.A. If the simple function is measurable on M^+(X, \mathbf{X}), prove the stated identity.",
             "4.E. Let f and g be nonnegative measurable functions. Show the inequality.",
         ])
         calls = []
@@ -96,7 +96,9 @@ class TranslationCoreTests(unittest.TestCase):
                     source_block.replace("If", "Si")
                     .replace("the simple ", "la ")
                     .replace("function", "función simple")
-                    .replace(" is measurable, prove the stated identity.", " es medible, demuestre la identidad indicada.")
+                    .replace("is measurable", "es medible")
+                    .replace(" on ", " en ")
+                    .replace("prove the stated identity", "demuestre la identidad indicada")
                 )
             if "Let f and g" in source_block:
                 return source_block.replace("Let f and g be nonnegative measurable functions. Show the inequality.", "Sean f y g funciones medibles no negativas. Demuestre la desigualdad.")
@@ -122,7 +124,7 @@ class TranslationCoreTests(unittest.TestCase):
             result["translated"],
             r"\textbf{EJERCICIOS}"
             + "\n\n"
-            + "4.A. Si la función simple es medible, demuestre la identidad indicada."
+            + r"4.A. Si la función simple es medible en M^+(X, \mathbf{X}), demuestre la identidad indicada."
             + "\n\n"
             + "4.E. Sean f y g funciones medibles no negativas. Demuestre la desigualdad.",
             msg=repr(result),
