@@ -340,7 +340,7 @@ def run_pipeline(
     # LaTeX formatting commands are structural markers, but their braced
     # natural-language content remains translatable.
     for marker, command in latex_commands.items():
-        marker_list.append({"marker": marker, "type": ("math_wrapper" if marker.startswith("[[MATHWRAP") else "latex_command"), "original": command})
+        marker_list.append({"marker": marker, "type": ("math_wrapper" if marker.startswith("[[MATHWRAP") else ("latex_brace" if marker.startswith("[[LATEXBRACE") else "latex_command")), "original": command})
 
     # Keep the marker inventory in source order, including temporary LaTeX markers.
     marker_list.sort(key=lambda item: protected_text.find(item["marker"]))
